@@ -1,0 +1,50 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ParcelBatch — one trip, every parcel</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#0f172a;color:#e2e8f0}main{max-width:920px;margin:auto;padding:28px 18px}
+h1{font-size:42px;margin:0}.sub{color:#94a3b8}.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media(max-width:700px){.grid{grid-template-columns:1fr}}
+.card{background:#1e293b;border:1px solid #334155;border-radius:16px;padding:18px}button{background:#22c55e;border:0;padding:11px 16px;border-radius:10px;font-weight:700;cursor:pointer}
+input,select{width:100%;padding:10px;margin:6px 0 12px;border-radius:8px;border:1px solid #475569;background:#0f172a;color:#fff;box-sizing:border-box}
+li{margin:8px 0}.big{font-size:30px;color:#4ade80;font-weight:800}svg{width:100%;background:#0b1220;border-radius:12px}
+</style></head><body><main>
+<h1>📦 ParcelBatch</h1><p class="sub">Students make 3–5 separate trips to campus parcel lockers. ParcelBatch batches every waiting parcel into <b>one optimized walking route</b> — less time, fewer emissions, no missed pickup deadlines.</p>
+<div class="grid">
+<section class="card"><h2>Your waiting parcels</h2><ul id="list"></ul>
+<label>Pickup point</label><select id="point">
+<option value="Library Locker,2,7">Library Locker</option><option value="Dorm A Gate,8,3">Dorm A Gate</option>
+<option value="Canteen Hub,6,8">Canteen Hub</option><option value="Sports Centre,9,9">Sports Centre</option>
+<option value="Teaching Block,4,2">Teaching Block</option></select>
+<label>Pickup deadline (hours)</label><input id="hours" type="number" value="6" min="1">
+<button onclick="addParcel()">Add parcel</button> <button onclick="plan()">Plan one trip →</button></section>
+<section class="card"><h2>Campus route</h2><svg id="map" viewBox="0 0 100 100"></svg><div id="result">Add parcels, then plan your trip.</div></section>
+</div><p class="sub">Built for GenHacks · Healthcare &amp; Environmental track · Route: nearest-neighbour + 2-opt improvement, deadline-aware ordering.</p>
+</main><script>
+let parcels=[
+ {name:'Library Locker',x:2,y:7,hours:3},{name:'Dorm A Gate',x:8,y:3,hours:20},
+ {name:'Canteen Hub',x:6,y:8,hours:8},{name:'Teaching Block',x:4,y:2,hours:2}];
+const dorm={name:'Your dorm',x:1,y:1};
+const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y); // 1 unit = 100 m
+function render(){list.innerHTML=parcels.map(p=>`<li>📦 <b>${p.name}</b> — pickup within ${p.hours}h</li>`).join('')||'<li>No parcels yet</li>';
+ map.innerHTML=`<circle cx="${dorm.x*10}" cy="${100-dorm.y*10}" r="3" fill="#facc15"/><text x="${dorm.x*10+4}" y="${100-dorm.y*10}" fill="#fff" font-size="5">Dorm</text>`+
+ parcels.map(p=>`<circle cx="${p.x*10}" cy="${100-p.y*10}" r="2.6" fill="#38bdf8"/><text x="${p.x*10+3}" y="${100-p.y*10}" fill="#cbd5e1" font-size="4.5">${p.name}</text>`).join('');}
+function addParcel(){const[name,x,y]=point.value.split(',');parcels.push({name,x:+x,y:+y,hours:+hours.value||6});render();}
+function routeLength(r){let d=0,prev=dorm;for(const p of r){d+=dist(prev,p);prev=p}return d+dist(prev,dorm)}
+function plan(){
+ if(!parcels.length)return;
+ // urgent parcels (<=3h) first by deadline, rest by nearest neighbour, then 2-opt
+ let urgent=parcels.filter(p=>p.hours<=3).sort((a,b)=>a.hours-b.hours);
+ let rest=parcels.filter(p=>p.hours>3),route=[...urgent],prev=route.at(-1)||dorm;
+ while(rest.length){rest.sort((a,b)=>dist(prev,a)-dist(prev,b));prev=rest.shift();route.push(prev)}
+ let improved=true;
+ while(improved){improved=false;for(let i=urgent.length;i<route.length-1;i++)for(let j=i+1;j<route.length;j++){
+   const cand=[...route.slice(0,i),...route.slice(i,j+1).reverse(),...route.slice(j+1)];
+   if(routeLength(cand)<routeLength(route)-1e-9){route=cand;improved=true}}}
+ const km=routeLength(route)/10, separate=parcels.reduce((s,p)=>s+2*dist(dorm,p)/10,0);
+ const saved=Math.max(0,separate-km), mins=Math.round(saved/5*60), co2=Math.round(saved*180);
+ result.innerHTML=`<p class="big">${km.toFixed(2)} km · one trip</p>
+ <ol>${route.map(p=>`<li>${p.name}${p.hours<=3?' ⚠️ urgent':''}</li>`).join('')}</ol>
+ <p>Separate trips: ${separate.toFixed(2)} km<br><b>Saved: ${saved.toFixed(2)} km · ~${mins} min · ~${co2} g CO₂</b> vs driving each pickup.</p>`;
+ map.innerHTML+=`<polyline fill="none" stroke="#4ade80" stroke-width="1.4" points="${[dorm,...route,dorm].map(p=>`${p.x*10},${100-p.y*10}`).join(' ')}"/>`;
+}
+render();plan();
+</script></body></html>
